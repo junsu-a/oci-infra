@@ -1,9 +1,9 @@
 module "vcn" {
   source  = "oracle-terraform-modules/vcn/oci"
-  version = "~> 3.6"
+  version = "~> 4.0"
 
   compartment_id = var.compartment_ocid
-  region         = null
+  tenancy_id     = var.tenancy_ocid
 
   vcn_name      = "${var.project_name}-vcn"
   vcn_dns_label = replace(lower(var.project_name), "/[^a-z0-9]/", "")

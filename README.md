@@ -24,7 +24,7 @@ Production-grade, modular Terraform repository for provisioning an Always Free-s
 
 ## Prerequisites
 
-- [Terraform](https://developer.hashicorp.com/terraform/install) `>= 1.5.0`
+- [Terraform](https://developer.hashicorp.com/terraform/install) `>= 1.17.0`
 - Configured OCI CLI credentials at `~/.oci/config` (`[DEFAULT]` profile)
 - An SSH keypair (default: `~/.ssh/id_ed25519.pub`)
 
