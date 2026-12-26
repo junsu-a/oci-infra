@@ -55,11 +55,7 @@ runcmd:
   - mkdir -p /opt/apps
   - chown -R ubuntu:ubuntu /opt/apps
 
-  # 4. Install Tailscale
-  - curl -fsSL https://tailscale.com/install.sh | sh
-  - systemctl enable --now tailscaled
-
-  # 5. Ensure unattended-upgrades service is enabled
+  # 4. Ensure unattended-upgrades service is enabled
   - systemctl enable --now unattended-upgrades
 
 final_message: "OCI ARM64 VM cloud-init bootstrap completed in $UPTIME seconds."

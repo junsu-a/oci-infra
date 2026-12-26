@@ -1,6 +1,6 @@
 # oci-infra
 
-Production-grade, modular Terraform repository for provisioning an Always Free-safe **Oracle Cloud Infrastructure (OCI) ARM64 (Ampere A1)** VM running Ubuntu 24.04 Minimal, bootstrapped with Docker, Tailscale, swap, and unattended security upgrades.
+Production-grade, modular Terraform repository for provisioning an Always Free-safe **Oracle Cloud Infrastructure (OCI) ARM64 (Ampere A1)** VM running Ubuntu 24.04 Minimal, bootstrapped with Docker, swap, and unattended security upgrades.
 
 ## Repository Structure
 
@@ -9,7 +9,7 @@ Production-grade, modular Terraform repository for provisioning an Always Free-s
 ├── Makefile
 ├── README.md
 ├── cloud-init/
-│   └── cloud-init.yaml          # Swap, Docker, Tailscale, CLI tools, unattended upgrades
+│   └── cloud-init.yaml          # Swap, Docker, CLI tools, unattended upgrades
 └── terraform/
     ├── providers.tf             # OCI provider (~/.oci/config DEFAULT profile)
     ├── variables.tf             # Parameterized sizing, AD index, SSH CIDR validation
@@ -70,9 +70,9 @@ Always Free `VM.Standard.A1.Flex` capacity in popular regions is frequently exha
    done
    ```
 
-## Connecting via SSH & Tailscale
+## Connecting via SSH
 
-1. **Initial SSH connection** (from your `allowed_ssh_cidr`):
+1. **Connect via SSH** (from your `allowed_ssh_cidr`):
 
    ```bash
    terraform -chdir=terraform output -raw ssh_command
@@ -88,10 +88,8 @@ Always Free `VM.Standard.A1.Flex` capacity in popular regions is frequently exha
    ls -ld /opt/apps
    ```
 
-3. **Bring up Tailscale**:
+3. **Access private services via SSH tunneling** (no application ports are exposed publicly):
 
    ```bash
-   sudo tailscale up --ssh
+   ssh -L 8080:127.0.0.1:8080 ubuntu@<public-ip>
    ```
-
-   Once Tailscale is connected, you can reach the VM over your private tailnet without exposing any application ports publicly. Optionally, you can tighten or remove public SSH access once Tailscale SSH is verified.

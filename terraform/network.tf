@@ -23,7 +23,7 @@ resource "oci_core_security_list" "public_zero_trust" {
   display_name   = "${var.project_name}-public-sl"
   freeform_tags  = local.common_tags
 
-  # Allow all outbound traffic (required for apt, Docker Hub, Tailscale, GitHub, etc.)
+  # Allow all outbound traffic (required for apt, Docker Hub, GitHub, etc.)
   egress_security_rules {
     description = "Allow all outbound traffic"
     destination = "0.0.0.0/0"
