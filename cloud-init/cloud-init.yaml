@@ -59,4 +59,20 @@ runcmd:
   # 4. Ensure unattended-upgrades service is enabled
   - systemctl enable --now unattended-upgrades
 
+  # 5. Install Kiro Crew gateway as a system service (idempotent, runs as ubuntu)
+  #    Mirrors scripts/provision-kirocrew.sh for first boot; `make kirocrew`
+  #    re-applies it later over SSH.
+  - |
+    sudo -u ubuntu -H bash -c '
+      set -e
+      export PATH="$HOME/.local/bin:$PATH"
+      if ! command -v kirocrew >/dev/null 2>&1; then
+        curl -fsSL https://download.crew.kiro.dev/cli.sh | sh
+      fi
+      grep -q "\.local/bin" ~/.bashrc || printf "\n%s\n" "export PATH=\"\$HOME/.local/bin:\$PATH\"" >> ~/.bashrc
+      if ! systemctl is-active --quiet kirocrew; then
+        sudo -n env PATH="$PATH" "$HOME/.kiro/crew-venv/bin/kirocrew" service install
+      fi
+    '
+
 final_message: "OCI ARM64 VM cloud-init bootstrap completed in $UPTIME seconds."
