@@ -30,6 +30,10 @@ boot_volume_size_in_gbs = 100
 # Switch this if you hit OCI Free Tier "Out of host capacity"
 availability_domain_index = 0
 
+# Optional: Monthly PAYG cost guardrail ($1/month actual + forecast email alerts)
+monthly_budget_amount = 1
+budget_alert_email    = "you@example.com"
+
 # Optional custom tags
 freeform_tags = {
   Environment = "personal"

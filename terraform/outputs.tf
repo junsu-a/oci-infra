@@ -47,3 +47,8 @@ output "ssh_command" {
   description = "SSH command to connect to the instance."
   value       = "ssh ubuntu@${oci_core_public_ip.reserved.ip_address}"
 }
+
+output "monthly_budget_id" {
+  description = "OCID of the tenancy-wide monthly budget guardrail (if enabled)."
+  value       = try(oci_budget_budget.monthly_guardrail[0].id, null)
+}

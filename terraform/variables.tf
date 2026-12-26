@@ -104,3 +104,20 @@ variable "freeform_tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "monthly_budget_amount" {
+  description = "Monthly tenancy-wide budget threshold in USD for PAYG cost guardrails."
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.monthly_budget_amount >= 1
+    error_message = "monthly_budget_amount must be at least 1."
+  }
+}
+
+variable "budget_alert_email" {
+  description = "Email address(es) to notify when actual or forecasted spend hits monthly_budget_amount. Leave empty to skip budget creation."
+  type        = string
+  default     = ""
+}
