@@ -93,3 +93,19 @@ Always Free `VM.Standard.A1.Flex` capacity in popular regions is frequently exha
    ```bash
    ssh -L 8080:127.0.0.1:8080 ubuntu@<public-ip>
    ```
+
+4. **Connect from Antigravity Desktop App (persistent background workflows):**
+
+   Add your Reserved Public IP to `~/.ssh/config`:
+
+   ```sshconfig
+   Host oci-arm
+     HostName <public-ip>
+     User ubuntu
+     IdentityFile ~/.ssh/id_ed25519
+     IdentitiesOnly yes
+     ServerAliveInterval 60
+     ServerAliveCountMax 3
+   ```
+
+   Then in the Antigravity Desktop App, press `Cmd + Shift + P` → **Connect to SSH Host…** → select `oci-arm`. Agents and terminals will run natively on the VM and continue running even when your laptop sleeps.
