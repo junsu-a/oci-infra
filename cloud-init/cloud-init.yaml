@@ -1,0 +1,65 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - git
+  - gnupg
+  - htop
+  - jq
+  - tmux
+  - unattended-upgrades
+  - unzip
+
+write_files:
+  - path: /etc/sysctl.d/99-swappiness.conf
+    permissions: "0644"
+    content: |
+      vm.swappiness=10
+
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    permissions: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+
+runcmd:
+  # 1. Configure 8GB swapfile with vm.swappiness=10
+  - |
+    if [ ! -f /swapfile ]; then
+      fallocate -l 8G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
+      chmod 600 /swapfile
+      mkswap /swapfile
+      swapon /swapfile
+      grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    fi
+    sysctl --system
+
+  # 2. Install Docker Engine & Docker Compose plugin (official apt repo, arm64)
+  - |
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    ARCH="$(dpkg --print-architecture)"
+    CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+    echo "deb [arch=${ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${CODENAME} stable" > /etc/apt/sources.list.d/docker.list
+    apt-get update -y
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    systemctl enable --now docker
+
+  # 3. Configure ubuntu user and /opt/apps directory
+  - usermod -aG docker ubuntu
+  - mkdir -p /opt/apps
+  - chown -R ubuntu:ubuntu /opt/apps
+
+  # 4. Install Tailscale
+  - curl -fsSL https://tailscale.com/install.sh | sh
+  - systemctl enable --now tailscaled
+
+  # 5. Ensure unattended-upgrades service is enabled
+  - systemctl enable --now unattended-upgrades
+
+final_message: "OCI ARM64 VM cloud-init bootstrap completed in $UPTIME seconds."

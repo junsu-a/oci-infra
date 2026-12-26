@@ -1,0 +1,36 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Variable files containing environment-specific values or secrets
+*.tfvars
+*.tfvars.json
+!terraform/terraform.tfvars.example
+
+# OCI keys, credentials, and local secrets
+.oci/
+*.pem
+*.key
+*.p12
+oci_api_key*
+id_rsa*
+id_ed25519*
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
