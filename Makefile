@@ -2,7 +2,7 @@ TF_DIR := terraform
 
 SSH_HOST ?= oci-arm
 
-.PHONY: help init plan apply destroy fmt validate kirocrew kirocrew-reinstall
+.PHONY: help init plan apply destroy fmt validate kirocrew kirocrew-reinstall nvim
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -30,3 +30,6 @@ kirocrew: ## Install/repair the Kiro Crew gateway on the VM over SSH
 
 kirocrew-reinstall: ## Re-run the kirocrew CLI installer on the VM, then repair the service
 	ssh $(SSH_HOST) 'KIROCREW_REINSTALL=1 bash -s' < scripts/provision-kirocrew.sh
+
+nvim: ## Install/update Neovim, dependencies, and junsu-a/nvim config on the VM over SSH
+	ssh $(SSH_HOST) 'bash -s' < scripts/provision-nvim.sh
