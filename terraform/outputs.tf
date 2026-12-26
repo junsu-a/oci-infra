@@ -28,9 +28,14 @@ output "instance_id" {
   value       = module.compute_instance.instance_id
 }
 
+output "reserved_public_ip_id" {
+  description = "OCID of the Reserved Public IP attached to the compute instance."
+  value       = oci_core_public_ip.reserved.id
+}
+
 output "instance_public_ip" {
-  description = "Public IPv4 address of the compute instance."
-  value       = module.compute_instance.public_ip
+  description = "Reserved Public IPv4 address attached to the compute instance."
+  value       = oci_core_public_ip.reserved.ip_address
 }
 
 output "instance_private_ip" {
@@ -40,5 +45,5 @@ output "instance_private_ip" {
 
 output "ssh_command" {
   description = "SSH command to connect to the instance."
-  value       = "ssh ubuntu@${module.compute_instance.public_ip}"
+  value       = "ssh ubuntu@${oci_core_public_ip.reserved.ip_address}"
 }

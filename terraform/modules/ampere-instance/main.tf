@@ -36,3 +36,12 @@ resource "oci_core_instance" "this" {
 
   freeform_tags = var.freeform_tags
 }
+
+data "oci_core_vnic_attachments" "this" {
+  compartment_id = var.compartment_id
+  instance_id    = oci_core_instance.this.id
+}
+
+data "oci_core_private_ips" "this" {
+  vnic_id = data.oci_core_vnic_attachments.this.vnic_attachments[0].vnic_id
+}
