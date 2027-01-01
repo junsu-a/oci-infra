@@ -21,9 +21,9 @@ allowed_ssh_cidr   = "203.0.113.10/32"
 # Local SSH public key path
 ssh_public_key_path = "~/.ssh/id_ed25519.pub"
 
-# Always Free Ampere A1 Flex sizing (max 4 OCPUs, 24 GB RAM, 200 GB storage total)
-ocpus                   = 2
-memory_in_gbs           = 12
+# Ampere A1 Flex sizing (free allowance: 4 OCPUs / 24 GB on PAYG; 2 OCPUs / 12 GB on unpaid Free Tier; 200 GB storage total)
+ocpus                   = 4
+memory_in_gbs           = 24
 boot_volume_size_in_gbs = 100
 
 # Zero-based Availability Domain index (0, 1, or 2)

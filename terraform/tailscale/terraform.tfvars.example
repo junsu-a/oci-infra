@@ -1,0 +1,18 @@
+# Copy this file to terraform/tailscale/terraform.tfvars (gitignored).
+# Supply credentials via repo-root .env (TAILSCALE_API_KEY or OAuth client vars).
+
+tailnet          = "-"
+enable_magic_dns = true
+
+# IMPORTANT: Leave manage_acl = false until you inspect your current tailnet ACL
+# with `make tailscale-acl-show` and merge any existing rules into policy.hujson.
+manage_acl = false
+
+# Defaults to true because OAuth clients with auth_keys scope must attach their
+# authorized tag to every generated key (ensure tag:personal-prod is in tagOwners first).
+use_device_tag = true
+device_tag     = "tag:personal-prod"
+
+# Auth key lifetime in seconds (default: 90 days)
+auth_key_expiry_seconds = 7776000
+auth_key_reusable       = false

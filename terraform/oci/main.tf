@@ -16,7 +16,7 @@ locals {
   ubuntu_image = data.oci_core_images.ubuntu_2404_minimal_aarch64.images[0]
 
   # Cloud-init bootstrap script (base64-encoded)
-  cloud_init_user_data = filebase64("${path.module}/../cloud-init/cloud-init.yaml")
+  cloud_init_user_data = filebase64("${path.module}/../../cloud-init/cloud-init.yaml")
 }
 
 data "oci_identity_availability_domains" "ads" {

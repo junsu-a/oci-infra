@@ -1,0 +1,25 @@
+services:
+  couchdb:
+    image: couchdb:3.5
+    container_name: obsidian-couchdb
+    restart: unless-stopped
+    # Bind strictly to loopback — Tailscale Serve proxies HTTPS :443 -> 127.0.0.1:5984
+    ports:
+      - "127.0.0.1:5984:5984"
+    # Credentials fetched from OCI Vault via Instance Principal into RAM-backed tmpfs
+    env_file:
+      - /run/obsidian-sync/couchdb.env
+    volumes:
+      - ./data:/opt/couchdb/data
+      - ./etc/local.d:/opt/couchdb/etc/local.d
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u \"$$COUCHDB_USER:$$COUCHDB_PASSWORD\" http://127.0.0.1:5984/_up >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

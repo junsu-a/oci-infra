@@ -67,9 +67,9 @@ variable "availability_domain_index" {
 }
 
 variable "ocpus" {
-  description = "Number of OCPUs for the VM.Standard.A1.Flex instance (Always Free total limit: 4 OCPUs)."
+  description = "Number of OCPUs for the VM.Standard.A1.Flex instance (free monthly allowance: 4 OCPUs / 3,000 OCPU-hrs on PAYG; 2 OCPUs / 1,500 OCPU-hrs on unpaid Free Tier)."
   type        = number
-  default     = 2
+  default     = 4
 
   validation {
     condition     = var.ocpus >= 1
@@ -78,9 +78,9 @@ variable "ocpus" {
 }
 
 variable "memory_in_gbs" {
-  description = "Memory in GBs for the VM.Standard.A1.Flex instance (Always Free total limit: 24 GB)."
+  description = "Memory in GBs for the VM.Standard.A1.Flex instance (free monthly allowance: 24 GB / 18,000 GB-hrs on PAYG; 12 GB / 9,000 GB-hrs on unpaid Free Tier)."
   type        = number
-  default     = 12
+  default     = 24
 
   validation {
     condition     = var.memory_in_gbs >= 1
@@ -120,4 +120,10 @@ variable "budget_alert_email" {
   description = "Email address(es) to notify when actual or forecasted spend hits monthly_budget_amount. Leave empty to skip budget creation."
   type        = string
   default     = ""
+}
+
+variable "couchdb_secret_name" {
+  description = "Name of the OCI Vault secret storing the CouchDB admin password fetched by the VM via Instance Principal."
+  type        = string
+  default     = "obsidian-couchdb-password"
 }

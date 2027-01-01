@@ -35,6 +35,16 @@ resource "oci_core_instance" "this" {
   )
 
   freeform_tags = var.freeform_tags
+
+  # Guard against accidental VM destruction/recreation when cloud-init.yaml is
+  # edited or Canonical publishes a newer Ubuntu image. Use `terraform apply
+  # -replace=...` explicitly when rebuilding the VM from scratch.
+  lifecycle {
+    ignore_changes = [
+      metadata["user_data"],
+      source_details[0].source_id,
+    ]
+  }
 }
 
 data "oci_core_vnic_attachments" "this" {

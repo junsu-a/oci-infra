@@ -1,0 +1,21 @@
+[Unit]
+Description=Obsidian LiveSync (CouchDB 3.5) with OCI Vault Instance Principal secrets
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=obsidian-sync
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+WorkingDirectory=/opt/apps/obsidian-sync
+ExecStartPre=/opt/apps/obsidian-sync/render-runtime-env.sh
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+ExecReload=/opt/apps/obsidian-sync/render-runtime-env.sh
+ExecReload=/usr/bin/docker compose up -d --force-recreate --remove-orphans
+ExecStop=/usr/bin/docker compose stop
+
+[Install]
+WantedBy=multi-user.target

@@ -52,3 +52,28 @@ output "monthly_budget_id" {
   description = "OCID of the tenancy-wide monthly budget guardrail (if enabled)."
   value       = try(oci_budget_budget.monthly_guardrail[0].id, null)
 }
+
+output "vault_id" {
+  description = "OCID of the Always Free OCI Vault storing project secrets."
+  value       = oci_kms_vault.secrets.id
+}
+
+output "vault_management_endpoint" {
+  description = "Management endpoint URL for the OCI Vault."
+  value       = oci_kms_vault.secrets.management_endpoint
+}
+
+output "vault_secrets_key_id" {
+  description = "OCID of the SOFTWARE AES-256 master key in OCI Vault."
+  value       = oci_kms_key.secrets_master.id
+}
+
+output "vm_dynamic_group_name" {
+  description = "Identity Domains dynamic resource group name matching the VM."
+  value       = oci_identity_domains_dynamic_resource_group.vm.display_name
+}
+
+output "couchdb_secret_name" {
+  description = "OCI Vault secret name for the CouchDB admin password."
+  value       = var.couchdb_secret_name
+}

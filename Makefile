@@ -1,30 +1,104 @@
-TF_DIR := terraform
+OCI_TF_DIR := terraform/oci
+TS_TF_DIR  := terraform/tailscale
 
 SSH_HOST ?= oci-arm
 
-.PHONY: help init plan apply destroy fmt validate kirocrew kirocrew-reinstall nvim github
+# Load non-secret config + Tailscale OAuth secrets from OCI Vault into subshell memory only
+LOAD_TS_ENV = . ./scripts/lib-secrets.sh && load_tailscale_secrets
+
+.PHONY: help bootstrap-state fmt validate \
+        secrets-set secrets-status couchdb-password \
+        init plan apply destroy \
+        oci-init oci-plan oci-apply oci-destroy \
+        tailscale-init tailscale-acl-show tailscale-plan tailscale-apply tailscale-vm \
+        deploy verify backup restore logs upgrade-couchdb \
+        kirocrew kirocrew-reinstall nvim github
 
 help: ## Show available targets
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-20s %s\n", $$1, $$2}'
 
-init: ## Initialize Terraform providers and modules
-	terraform -chdir=$(TF_DIR) init
-
-plan: ## Preview infrastructure changes
-	terraform -chdir=$(TF_DIR) plan
-
-apply: ## Provision or update OCI infrastructure
-	terraform -chdir=$(TF_DIR) apply
-
-destroy: ## Destroy all provisioned OCI infrastructure
-	terraform -chdir=$(TF_DIR) destroy
+## State & Quality
+bootstrap-state: ## Create private versioned OCI tfstate bucket and terraform/backend.hcl
+	./scripts/bootstrap-tfstate.sh
 
 fmt: ## Recursively format all Terraform files
 	terraform fmt -recursive
 
-validate: ## Validate Terraform configuration syntax and types
-	terraform -chdir=$(TF_DIR) validate
+validate: ## Validate both OCI and Tailscale Terraform configurations
+	terraform -chdir=$(OCI_TF_DIR) validate
+	terraform -chdir=$(TS_TF_DIR) validate
 
+## Secrets (Always Free OCI Vault)
+secrets-set: ## Interactively store or rotate secrets in OCI Vault (hidden input)
+	./scripts/secrets-set.sh
+
+secrets-status: ## Show OCI Vault secret status and version numbers (no values printed)
+	./scripts/secrets-status.sh
+
+couchdb-password: ## Print obsidian-couchdb-password from OCI Vault for Obsidian client setup
+	./scripts/secrets-status.sh --print-couchdb-password
+
+## OCI Terraform (terraform/oci)
+oci-init: ## Initialize OCI Terraform stack with native OCI backend
+	terraform -chdir=$(OCI_TF_DIR) init -backend-config=../backend.hcl
+
+oci-plan: ## Preview OCI infrastructure changes
+	terraform -chdir=$(OCI_TF_DIR) plan
+
+oci-apply: ## Provision or update OCI infrastructure
+	terraform -chdir=$(OCI_TF_DIR) apply
+
+oci-destroy: ## Destroy OCI infrastructure (confirm carefully!)
+	terraform -chdir=$(OCI_TF_DIR) destroy
+
+# Backwards-compatible aliases
+init: oci-init
+plan: oci-plan
+apply: oci-apply
+destroy: oci-destroy
+
+## Tailscale Terraform (terraform/tailscale)
+tailscale-init: ## Initialize Tailscale Terraform stack with native OCI backend
+	terraform -chdir=$(TS_TF_DIR) init -backend-config=../backend.hcl
+
+tailscale-acl-show: ## Print current tailnet ACL without modifying it (uses OCI Vault creds)
+	./scripts/tailscale-acl-inspect.sh
+
+tailscale-plan: ## Preview Tailscale changes (loads OAuth creds from OCI Vault)
+	@$(LOAD_TS_ENV) && terraform -chdir=$(TS_TF_DIR) plan
+
+tailscale-apply: ## Apply Tailscale changes (loads OAuth creds from OCI Vault)
+	@$(LOAD_TS_ENV) && terraform -chdir=$(TS_TF_DIR) apply
+
+tailscale-vm: ## Install/join Tailscale and configure Tailscale Serve on the VM
+	@. ./scripts/lib-secrets.sh && _resolve_oci_vault_context && \
+	AUTH_KEY="$${TAILSCALE_AUTH_KEY:-$$(terraform -chdir=$(TS_TF_DIR) output -raw tailnet_auth_key 2>/dev/null || true)}"; \
+	{ printf 'export TAILSCALE_HOSTNAME=%q\n' "$${TAILSCALE_HOSTNAME:-obsidian-sync}"; \
+	  printf 'export TAILSCALE_AUTH_KEY=%q\n' "$$AUTH_KEY"; \
+	  cat scripts/provision-tailscale.sh; } | ssh $(SSH_HOST) 'bash -s'
+
+## Obsidian Sync Service (CouchDB 3.5 + Tailscale Serve)
+deploy: ## Deploy/update CouchDB 3.5 (Instance Principal secrets) and Tailscale Serve
+	./scripts/deploy-obsidian-sync.sh
+
+verify: ## Verify tmpfs env, loopback bind, auth, CORS, public isolation, and tailnet HTTPS
+	./scripts/verify-sync.sh
+
+logs: ## Tail CouchDB container logs on the VM
+	ssh $(SSH_HOST) 'cd /opt/apps/obsidian-sync && docker compose logs -f --tail=100 couchdb'
+
+upgrade-couchdb: ## Pull latest image matching docker-compose.yml tag, restart, and verify
+	ssh $(SSH_HOST) 'cd /opt/apps/obsidian-sync && docker compose pull couchdb && docker compose up -d couchdb'
+	./scripts/verify-sync.sh
+
+backup: ## Back up CouchDB snapshot + MacBook plain-Markdown vault (PRUNE=1 optional)
+	./scripts/backup.sh $(if $(VAULT_PATH),--vault-path "$(VAULT_PATH)",) $(if $(PRUNE),--prune,)
+
+restore: ## Restore backup (requires BACKUP_DIR=<path> and TARGET_VAULT=<path>)
+	@if [ -z "$(BACKUP_DIR)" ]; then echo "Usage: make restore BACKUP_DIR=backups/<timestamp> TARGET_VAULT=/path/to/new-vault"; exit 1; fi
+	./scripts/restore.sh --backup-dir "$(BACKUP_DIR)" $(if $(TARGET_VAULT),--target-vault "$(TARGET_VAULT)",--couchdb-only) --yes
+
+## Existing VM Dev Tooling
 kirocrew: ## Install/repair the Kiro Crew gateway on the VM over SSH
 	ssh $(SSH_HOST) 'bash -s' < scripts/provision-kirocrew.sh
 

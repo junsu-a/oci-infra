@@ -1,185 +1,114 @@
 # oci-infra
 
-Production-grade, modular Terraform repository for provisioning an Always Free-safe **Oracle Cloud Infrastructure (OCI) ARM64 (Ampere A1)** VM running Ubuntu 24.04 Minimal with a Reserved Public IP, optional PAYG budget alerts, and automated bootstrapping for Docker, swap, Kiro Crew, Neovim, GitHub CLI, and unattended security upgrades.
+Codified, Always Free-safe **OCI ARM64 (`VM.Standard.A1.Flex`)** infrastructure hosting **self-hosted Obsidian LiveSync** (CouchDB 3.5 + Tailscale Serve + OCI Vault Instance Principal secrets) alongside existing dev tooling (Kiro Crew, Neovim, GitHub CLI).
 
-## Repository Structure
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Devices["Personal Devices (<your-tailnet>.ts.net)"]
+    Mac["MacBook (Obsidian + LiveSync)"]
+    Phone["Android (Obsidian + LiveSync)"]
+  end
+
+  subgraph OCI["OCI Always Free (us-sanjose-1, 1 AD)"]
+    VCN["VCN + Zero-Trust SL\n(Inbound: TCP/22 from admin /32 only)"]
+    Vault[("OCI Vault (DEFAULT)\nSOFTWARE AES-256 key")]
+    State[("OCI Object Storage\noci-infra-tfstate (private, versioned)")]
+    subgraph VM["arm-dev-vm (A1.Flex 2 OCPU / 12 GB, tag:personal-prod)"]
+      TS["Tailscale Serve\n(HTTPS :443, *.ts.net TLS)"]
+      CDB["CouchDB 3.5 (Docker Compose)\n127.0.0.1:5984 only"]
+      RunEnv["/run/obsidian-sync/couchdb.env\n(tmpfs, 0600)"]
+      Data[("CouchDB Data\n/opt/apps/obsidian-sync/data")]
+    end
+  end
+
+  Backup[("Local Backups\nbackups/ (CouchDB tar + plain .md)")]
+
+  Mac -- "Tailnet HTTPS :443\n(E2EE chunks)" --> TS
+  Phone -- "Tailnet HTTPS :443\n(E2EE chunks)" --> TS
+  TS -- "http://127.0.0.1:5984" --> CDB
+  CDB --> Data
+  RunEnv -. "env_file (RAM only)" .-> CDB
+  VM -- "Instance Principal\n(couchdb pw only)" --> Vault
+  Mac -- "OCI API key\n(OAuth + couchdb pw)" --> Vault
+  Mac -- "make backup (SSH + read-only vault)" --> Backup
+  CDB -. "state only" .-> State
+```
+
+## Repository Layout
 
 ```text
 .
-├── Makefile
-├── README.md
+├── .env.example                 # Non-secret config template (secrets live in OCI Vault)
+├── CLAUDE.md                    # Guidance and invariants for AI coding agents
+├── Makefile                     # Single entrypoint for Terraform, Vault, deploy, verify, backup
 ├── cloud-init/
-│   └── cloud-init.yaml          # Swap, Docker, CLI tools, Kiro Crew, Neovim, GitHub CLI, unattended upgrades
+│   └── cloud-init.yaml          # First-boot VM bootstrap (swap, Docker, dev tools, Tailscale, OCI SDK)
+├── docs/
+│   ├── manual-setup.md          # One-time setup (Tailscale signup, OAuth client, OCI Vault secrets)
+│   ├── client-setup.md          # macOS & Android LiveSync 1.0 UI + E2EE + event-only sync
+│   ├── runbook.md               # Deploy, upgrade, backup, restore, rotation, troubleshooting
+│   └── adr/                     # Short Architecture Decision Records (0001–0005)
 ├── scripts/
-│   ├── provision-kirocrew.sh    # Idempotent Kiro Crew gateway setup (`make kirocrew`)
-│   ├── provision-nvim.sh        # Idempotent Neovim + junsu-a/nvim (LazyVim) setup (`make nvim`)
-│   └── provision-github.sh      # Idempotent GitHub CLI (gh), Git identity, and VM SSH key setup (`make github`)
+│   ├── bootstrap-tfstate.sh     # Create private versioned OCI tfstate bucket + backend.hcl
+│   ├── lib-secrets.sh           # Shared OCI Vault read/write helper library
+│   ├── secrets-set.sh           # Interactive hidden-input writer for OCI Vault secrets
+│   ├── secrets-status.sh        # Show OCI Vault secret status/versions (or print CouchDB pw)
+│   ├── tailscale-acl-inspect.sh # Print current tailnet ACL without modifying it
+│   ├── provision-tailscale.sh   # Idempotent Tailscale install + Tailscale Serve setup
+│   ├── deploy-obsidian-sync.sh  # Deploy CouchDB 3.5 + Instance Principal + Tailscale Serve
+│   ├── verify-sync.sh           # tmpfs env, loopback, auth, CORS, isolation, tailnet HTTPS checks
+│   ├── backup.sh                # CouchDB snapshot + MacBook plain-Markdown vault archive
+│   ├── restore.sh               # Restores CouchDB data and/or plain-Markdown vault safely
+│   └── provision-*.sh           # Existing Kiro Crew, Neovim, and GitHub CLI scripts
+├── services/obsidian-sync/
+│   ├── docker-compose.yml       # couchdb:3.5 bound to 127.0.0.1:5984 (env_file on tmpfs)
+│   ├── init-couchdb.sh          # Idempotent single-node init, CORS, and DB creation
+│   ├── oci-fetch-secret.py      # Fetches CouchDB password via VM Instance Principal
+│   ├── render-runtime-env.sh    # Writes /run/obsidian-sync/couchdb.env on tmpfs (0600)
+│   ├── obsidian-sync.service    # systemd unit to fetch secret and start Compose on boot
+│   └── etc/local.d/livesync.ini # LiveSync-tuned CouchDB configuration
 └── terraform/
-    ├── providers.tf             # OCI provider (~/.oci/config DEFAULT profile)
-    ├── variables.tf             # Parameterized sizing, AD index, SSH CIDR validation
-    ├── main.tf                  # Data sources (ADs, latest Ubuntu 24.04 Minimal aarch64)
-    ├── network.tf               # Official OCI VCN module, strict zero-trust security list, public subnet
-    ├── compute.tf               # Ampere A1 Flex instance (local wrapper) + Reserved Public IP
-    ├── budget.tf                # Optional $1/month PAYG tenancy budget and email alerts
-    ├── modules/
-    │   └── ampere-instance/     # Clean wrapper for VM.Standard.A1.Flex shapes
-    ├── outputs.tf               # Instance IPs, OCIDs, image info, budget ID, SSH command
-    └── terraform.tfvars.example # Example variable values
+    ├── backend.hcl.example      # Template for generated terraform/backend.hcl
+    ├── oci/                     # VCN, zero-trust SL, A1 VM, Reserved IP, $1 budget, Vault & IAM
+    └── tailscale/               # MagicDNS, tagged node auth key (tag:personal-prod), opt-in ACL
 ```
 
-## Prerequisites
+## Quickstart
 
-- [Terraform](https://developer.hashicorp.com/terraform/install) `>= 1.17.0`
-- Configured OCI CLI credentials at `~/.oci/config` (`[DEFAULT]` profile)
-- An SSH keypair (default: `~/.ssh/id_ed25519.pub`)
-
-## Setup
-
-1. Copy the example variables file:
-
+1. **Secrets & Tailscale OAuth**: Follow [docs/manual-setup.md](docs/manual-setup.md) (`make secrets-set` stores Tailscale OAuth creds & CouchDB password in Always Free OCI Vault — zero secrets in `.env`).
+2. **Apply & deploy**:
    ```bash
-   cp terraform/terraform.tfvars.example terraform/terraform.tfvars
+   make tailscale-plan && make tailscale-apply
+   make deploy
+   make verify
    ```
+3. **Clients**: Configure macOS & Android via [docs/client-setup.md](docs/client-setup.md) (`https://obsidian-sync.<your-tailnet>.ts.net`, password via `make couchdb-password`).
+4. **Backups**: Set `OBSIDIAN_VAULT_PATH` in `.env`, then run `make backup`.
 
-2. Edit `terraform/terraform.tfvars` and set:
-   - `tenancy_ocid` and `compartment_ocid` (from `~/.oci/config` or the OCI Console)
-   - `allowed_ssh_cidr` to your current public IP in `/32` notation (e.g., `$(curl -s ifconfig.me)/32`). `0.0.0.0/0` is rejected by Terraform validation.
-   - `ssh_public_key_path` if your key is not at `~/.ssh/id_ed25519.pub`.
-   - *(Optional, recommended for PAYG)* `monthly_budget_amount` (default: `1`) and `budget_alert_email` to create a tenancy-wide monthly budget with `ACTUAL` and `FORECAST` email alerts at 100% (`terraform/budget.tf`). Leave `budget_alert_email` empty to skip budget creation.
+## Current Status
 
-## Provisioning
+- [x] Split Terraform stacks (`terraform/oci`, `terraform/tailscale`) with native OCI remote state (`oci-infra-tfstate`).
+- [x] `arm-dev-vm` preserved in place (`lifecycle.ignore_changes` guards `user_data` and `source_id`).
+- [x] Always Free OCI Vault + `SOFTWARE` key + Dynamic Resource Group (`arm-dev-vm-dg`) + scoped IAM policy provisioned.
+- [x] `couchdb:3.5` deployed on `127.0.0.1:5984`, RAM-backed `/run/obsidian-sync/couchdb.env` via Instance Principal (no `.env` on VM disk).
+- [x] Backup and restore tested end-to-end with a throwaway vault.
+- [x] `arm-dev-vm` joined tailnet as `obsidian-sync` (`tag:personal-prod`); live `https://obsidian-sync.<your-tailnet>.ts.net` TLS, auth (`401`/`200`), CORS, and public-internet isolation verified via `verify-sync.sh --strict-tailnet`.
+- [x] Obsidian Self-hosted LiveSync client configured and working.
 
-```bash
-make init
-make validate
-make plan
-make apply
-```
+## Always Free Footprint & Risks
 
-To tear down everything cleanly:
+- **Compute**: `VM.Standard.A1.Flex` — 2 OCPU / 12 GB RAM / 100 GB boot volume (within Always Free 4 OCPU / 24 GB / 200 GB).
+- **Object Storage**: 1 private, versioned bucket (`oci-infra-tfstate`, well within 20 GB Always Free).
+- **OCI Vault**: `DEFAULT` virtual vault + `SOFTWARE` AES-256 key (free up to 150 secrets).
+- **OCI idle reclamation**: Oracle may reclaim **Free-tier** Always Free instances with low CPU/network/RAM utilization over 7 days. PAYG accounts are generally exempt, and a `$1/month` budget guardrail (`terraform/oci/budget.tf`) is enabled. Keep local `make backup` copies regularly.
 
-```bash
-make destroy
-```
+## Docs
 
-Post-provision and repair targets (run over SSH via `SSH_HOST`, default `oci-arm`):
+- [Manual Setup Checklist](docs/manual-setup.md) · [Client Setup](docs/client-setup.md) · [Operations Runbook](docs/runbook.md)
+- ADRs: [0001 LiveSync + Event Sync](docs/adr/0001-livesync-couchdb-event-sync.md) · [0002 Tailscale Serve](docs/adr/0002-tailscale-serve-loopback-couchdb.md) · [0003 Split Terraform + OCI Backend](docs/adr/0003-split-terraform-native-oci-backend.md) · [0004 Dual-Layer Backups](docs/adr/0004-dual-layer-backups.md) · [0005 OCI Vault + Instance Principal](docs/adr/0005-oci-vault-instance-principal-secrets.md)
 
-```bash
-make kirocrew             # Install/repair the Kiro Crew gateway systemd service
-make kirocrew-reinstall   # Force reinstall of the Kiro Crew CLI, then repair the service
-make nvim                 # Install/update Neovim, dependencies, and junsu-a/nvim config
-make github               # Install gh CLI, sync local Git identity, and generate a VM SSH key
-```
+## Existing VM Dev Tooling
 
-## Handling OCI Free Tier `Out of host capacity`
-
-Always Free `VM.Standard.A1.Flex` capacity in popular regions is frequently exhausted. Two strategies work well:
-
-1. **Switch Availability Domains**: Change `availability_domain_index` in `terraform/terraform.tfvars` (`0`, `1`, or `2`) and re-run `make apply`.
-2. **Retry loop**: Periodically retry `terraform apply -auto-approve` until capacity opens up (respecting OCI API rate limits):
-
-   ```bash
-   until terraform -chdir=terraform apply -auto-approve; do
-     echo "Capacity unavailable, retrying in 60s..."
-     sleep 60
-   done
-   ```
-
-## Connecting via SSH
-
-1. **Connect via SSH** (from your `allowed_ssh_cidr`):
-
-   ```bash
-   terraform -chdir=terraform output -raw ssh_command
-   # e.g. ssh ubuntu@<public-ip>
-   ```
-
-2. **Verify cloud-init bootstrap**:
-
-   ```bash
-   cloud-init status --wait
-   docker --version && docker compose version
-   free -h
-   ls -ld /opt/apps
-   ```
-
-3. **Access private services via SSH tunneling** (no application ports are exposed publicly):
-
-   ```bash
-   ssh -L 8080:127.0.0.1:8080 ubuntu@<public-ip>
-   ```
-
-4. **Connect from Antigravity Desktop App (persistent background workflows):**
-
-   Add your Reserved Public IP to `~/.ssh/config`:
-
-   ```sshconfig
-   Host oci-arm
-     HostName <public-ip>
-     User ubuntu
-     IdentityFile ~/.ssh/id_ed25519
-     IdentitiesOnly yes
-     ServerAliveInterval 60
-     ServerAliveCountMax 3
-   ```
-
-   Then in the Antigravity Desktop App, press `Cmd + Shift + P` → **Connect to SSH Host…** → select `oci-arm`. Agents and terminals will run natively on the VM and continue running even when your laptop sleeps.
-
-## Kiro Crew remote gateway
-
-The VM runs its own Kiro Crew gateway as the `kirocrew` systemd unit: loopback
-only on port `5476`, started at boot, restarted on crash. The unit install also
-adds the AppArmor profile Ubuntu 24.04 needs for unprivileged user namespaces
-(without it, agents cannot run on the VM).
-
-- **First boot**: `cloud-init/cloud-init.yaml` installs the CLI and the service
-  (step 5 of `runcmd`).
-- **Later repairs/updates**: from the repo root, run `make kirocrew`. It pipes
-  `scripts/provision-kirocrew.sh` to the VM over the `oci-arm` SSH alias and only
-  acts on what is missing. `make kirocrew-reinstall` forces the CLI installer to
-  run again (use it to pick up a new Kiro Crew release). Override the alias with
-  `make kirocrew SSH_HOST=<alias>`.
-- **Hub side (your Mac)**: add the VM in **Settings → Remote Crew** of your local
-  Kiro Crew dashboard. SSH transport, host alias `oci-arm`, remote port `5476`,
-  remote binary `/home/ubuntu/.local/bin/kirocrew`. Only TCP/22 needs to be open;
-  no other firewall change is required.
-
-Sign-in for the VM's own dashboard happens inside the embedded crew pane, or with
-`kirocrew token` run on the VM.
-
-Verify gateway health from your local machine:
-
-```bash
-ssh oci-arm 'systemctl is-active kirocrew && curl -sf -o /dev/null http://127.0.0.1:5476/ && echo "kirocrew healthy"'
-```
-
-## Neovim setup
-
-The VM is configured with the latest official `linux-arm64` Neovim release and the
-[junsu-a/nvim](https://github.com/junsu-a/nvim) (LazyVim) configuration, with
-`alias vim='nvim'`, `EDITOR='nvim'`, and `VISUAL='nvim'` added to `~/.bashrc`.
-
-- **First boot**: `cloud-init/cloud-init.yaml` installs all tooling and syncs plugins (step 6 of `runcmd`).
-- **Later updates/repairs**: run `make nvim` from the repo root. It pipes `scripts/provision-nvim.sh` over `oci-arm` (override with `make nvim SSH_HOST=<alias>`).
-- **What gets installed**: Neovim (`linux-arm64`), `build-essential`, `ripgrep`, `fd` (`fdfind` symlinked to `/usr/local/bin/fd`), `fzf`, `lazygit`, `tree-sitter-cli`, `~/.config/nvim` (`junsu-a/nvim`), and headless `:Lazy! sync`.
-
-## Git & GitHub integration
-
-So remote agents can clone private repositories, push branches, and open PRs independently of your laptop, the VM uses its own GitHub CLI (`gh`) and dedicated SSH key (never your laptop's private key or SSH agent forwarding).
-
-- **First boot**: `cloud-init/cloud-init.yaml` installs `gh` from the official apt repo, sets `init.defaultBranch = main`, generates a dedicated `~/.ssh/id_ed25519` key (comment `oci-arm`), and pre-populates `github.com` in `~/.ssh/known_hosts` (step 7 of `runcmd`).
-- **Sync your local Git identity**: run `make github` from the repo root. It pipes `scripts/provision-github.sh` over `oci-arm`, forwards your local `git config --global` `user.name` and `user.email`, ensures the key/host key exist, and prints the VM's public key.
-
-Complete these two one-time steps after running `make github`:
-
-1. **Add the VM's public key to GitHub** at https://github.com/settings/ssh/new (Title: `oci-arm`) using the `ssh-ed25519 ... oci-arm` key printed by `make github`, then verify:
-
-   ```bash
-   ssh oci-arm 'ssh -T git@github.com'
-   ```
-
-2. **Authenticate `gh` CLI** via browser device code:
-
-   ```bash
-   ssh -t oci-arm 'gh auth login'
-   ```
+The VM also hosts Kiro Crew (`make kirocrew` / `make kirocrew-reinstall`), Neovim + LazyVim (`make nvim`), and GitHub CLI (`make github`) over the same `oci-arm` SSH alias (`SSH_HOST`). All application ports remain loopback-only with only TCP/22 open to `allowed_ssh_cidr`.

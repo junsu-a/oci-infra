@@ -133,4 +133,23 @@ runcmd:
       ssh-keygen -F github.com >/dev/null 2>&1 || ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
     '
 
+  # 8. Install Tailscale daemon and prepare /opt/apps/obsidian-sync directory (idempotent)
+  #    Mirrors scripts/provision-tailscale.sh for first boot; authenticate & deploy
+  #    CouchDB via `make deploy`.
+  - |
+    CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME}")"
+    mkdir -p -m 755 /usr/share/keyrings
+    curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/${CODENAME}.noarmor.gpg" -o /usr/share/keyrings/tailscale-archive-keyring.gpg
+    curl -fsSL "https://pkgs.tailscale.com/stable/ubuntu/${CODENAME}.tailscale-keyring.list" -o /etc/apt/sources.list.d/tailscale.list
+    apt-get update -y
+    apt-get install -y tailscale
+    systemctl enable --now tailscaled
+    mkdir -p /opt/apps/obsidian-sync/data /opt/apps/obsidian-sync/etc/local.d
+    chown -R ubuntu:ubuntu /opt/apps/obsidian-sync
+    if [ ! -x /opt/oci-sdk/bin/python3 ]; then
+      apt-get install -y python3-venv
+      python3 -m venv /opt/oci-sdk
+      /opt/oci-sdk/bin/pip install --no-cache-dir oci
+    fi
+
 final_message: "OCI ARM64 VM cloud-init bootstrap completed in $UPTIME seconds."

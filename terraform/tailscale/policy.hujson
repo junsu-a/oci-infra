@@ -1,0 +1,30 @@
+// Tailscale tailnet policy file (HuJSON).
+// Applied ONLY when `manage_acl = true` in terraform/tailscale/terraform.tfvars.
+// Before enabling `manage_acl = true`, inspect your existing policy with
+// `make tailscale-acl-show` and merge any rules you want to keep.
+{
+  "tagOwners": {
+    "tag:personal-prod": ["autogroup:admin"],
+  },
+
+  "grants": [
+    // Personal member devices (MacBook, Android) may reach Tailscale Serve HTTPS on the sync VM.
+    {
+      "src": ["autogroup:member"],
+      "dst": ["tag:personal-prod"],
+      "ip":  ["tcp:443"],
+    },
+    // Keep personal devices able to reach each other if desired (adjust or remove to tighten).
+    {
+      "src": ["autogroup:admin"],
+      "dst": ["autogroup:self"],
+      "ip":  ["*"],
+    },
+    // Admins may manage the tagged VM directly.
+    {
+      "src": ["autogroup:admin"],
+      "dst": ["tag:personal-prod"],
+      "ip":  ["*"],
+    },
+  ],
+}

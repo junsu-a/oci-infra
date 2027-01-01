@@ -12,10 +12,14 @@ override.tf.json
 .terraformrc
 terraform.rc
 
-# Variable files containing environment-specific values or secrets
+# Variable and backend config files containing environment-specific values or secrets
 *.tfvars
 *.tfvars.json
-!terraform/terraform.tfvars.example
+!terraform/oci/terraform.tfvars.example
+!terraform/tailscale/terraform.tfvars.example
+terraform/backend.hcl
+*.backend.hcl
+!terraform/backend.hcl.example
 
 # OCI keys, credentials, and local secrets
 .oci/
@@ -27,6 +31,14 @@ id_rsa*
 id_ed25519*
 .env
 .env.*
+!.env.example
+
+# Local backups
+backups/
+
+# Python cache
+__pycache__/
+*.py[cod]
 
 # OS / Editor
 .DS_Store

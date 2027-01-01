@@ -1,0 +1,6 @@
+# Generated automatically by scripts/bootstrap-tfstate.sh -> terraform/backend.hcl
+# Do not commit terraform/backend.hcl.
+bucket              = "oci-infra-tfstate"
+namespace           = "replace-with-oci-os-namespace"
+region              = "us-sanjose-1"
+config_file_profile = "DEFAULT"
